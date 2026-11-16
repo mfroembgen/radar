@@ -8,6 +8,7 @@
 {{- $substrateCAName := dig "name" "" $substrateCA }}
 {{- $substrateCAKey := dig "key" "ca.crt" $substrateCA }}
 {{- $mcpOAuth := dig "oauth" "enabled" false (.Values.mcp | default dict) }}
+{{- $workos := .Values.mcp.workos | default dict }}
 {{- $remoteKubeconfig := dig "kubeconfigSecret" dict (.Values.remoteCluster | default dict) | default dict }}
 {{- $remoteSecret := dig "name" "" $remoteKubeconfig }}
 {{- $remoteKey := dig "key" "config" $remoteKubeconfig }}
@@ -158,6 +159,11 @@ spec:
             {{- end }}
             {{- if $mcpOAuth }}
             - --mcp-oauth
+            {{- end }}
+            {{- if or $workos.authkitDomain $workos.publicURL $workos.allowedEmailDomain }}
+            - {{ printf "--mcp-workos-authkit-domain=%s" $workos.authkitDomain | quote }}
+            - {{ printf "--mcp-workos-public-url=%s" $workos.publicURL | quote }}
+            - {{ printf "--mcp-workos-allowed-email-domain=%s" $workos.allowedEmailDomain | quote }}
             {{- end }}
             {{- if .Values.debug.image }}
             - --debug-image={{ .Values.debug.image }}

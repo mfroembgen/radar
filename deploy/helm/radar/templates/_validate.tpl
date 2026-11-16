@@ -127,7 +127,7 @@ error. Radar checks its own addresses fully at startup.
        one, don't block an upgrade that never uses them. */ -}}
 {{- $unread := list -}}
 {{- if and (kindIs "bool" $v.rbacOnly) $v.rbacOnly -}}
-{{- $unread = concat $unread (list "image" "auth.oidc" "auth.proxy" "mcp" "mcp.oauth" "substrate" "substrate.api" "probes" "probes.liveness" "probes.readiness" "timeline" "timeline.postgres" "ingress" "httpRoute" "persistence" "argocd" "traffic" "usageReporting" "helm" "service" "cost" "cost.kubecost" "debug" "remoteCluster" "remoteCluster.kubeconfigSecret" "extraArgs" "env") -}}
+{{- $unread = concat $unread (list "image" "auth.oidc" "auth.proxy" "mcp" "mcp.oauth" "mcp.workos" "substrate" "substrate.api" "probes" "probes.liveness" "probes.readiness" "timeline" "timeline.postgres" "ingress" "httpRoute" "persistence" "argocd" "traffic" "usageReporting" "helm" "service" "cost" "cost.kubecost" "debug" "remoteCluster" "remoteCluster.kubeconfigSecret" "extraArgs" "env") -}}
 {{- end -}}
 {{- if eq (toString (dig "mode" "" $authBlock)) "none" -}}
 {{- $unread = concat $unread (list "auth.oidc" "auth.proxy") -}}
@@ -155,7 +155,7 @@ error. Radar checks its own addresses fully at startup.
 {{- $unread = concat $unread (list "cloud.defaultRbac.helm" "cloud.defaultRbac.clusterScopedRead" "cloud.defaultRbac.integrationRead" "cloud.defaultRbac.integrationWrite") -}}
 {{- end -}}
 {{- /* Blocks of settings must be maps before anything reads inside them. */ -}}
-{{- range $path := list "image" "rbac" "cloud" "cloud.defaultRbac" "cloud.enrollment" "auth" "auth.oidc" "auth.impersonation" "mcp" "mcp.oauth" "substrate" "substrate.api" "probes" "probes.liveness" "probes.readiness" "timeline" "timeline.postgres" "ingress" "httpRoute" "persistence" "serviceAccount" "argocd" "traffic" "usageReporting" "helm" "service" "cost" "cost.kubecost" "debug" "auth.proxy" "rbac.crdGroups" "remoteCluster" "remoteCluster.kubeconfigSecret" -}}
+{{- range $path := list "image" "rbac" "cloud" "cloud.defaultRbac" "cloud.enrollment" "auth" "auth.oidc" "auth.impersonation" "mcp" "mcp.oauth" "mcp.workos" "substrate" "substrate.api" "probes" "probes.liveness" "probes.readiness" "timeline" "timeline.postgres" "ingress" "httpRoute" "persistence" "serviceAccount" "argocd" "traffic" "usageReporting" "helm" "service" "cost" "cost.kubecost" "debug" "auth.proxy" "rbac.crdGroups" "remoteCluster" "remoteCluster.kubeconfigSecret" -}}
 {{- $parts := splitList "." $path -}}
 {{- $parent := $v -}}
 {{- if gt (len $parts) 1 -}}
@@ -558,6 +558,27 @@ error. Radar checks its own addresses fully at startup.
 {{- end -}}
 {{- $chartMode := toString $v.auth.mode -}}
 {{- $mcpOAuth := dig "oauth" "enabled" false (ternary $v.mcp dict (kindIs "map" $v.mcp)) -}}
+{{- $workos := dig "workos" dict (ternary $v.mcp dict (kindIs "map" $v.mcp)) | default dict -}}
+{{- $workosEnabled := or $workos.authkitDomain $workos.publicURL $workos.allowedEmailDomain -}}
+{{- if $workosEnabled -}}
+{{- if $mcpOAuth -}}
+{{- $errs = append $errs "mcp.oauth.enabled and mcp.workos cannot be used together" -}}
+{{- end -}}
+{{- if not $v.mcp.enabled -}}
+{{- $errs = append $errs "mcp.workos requires mcp.enabled=true" -}}
+{{- end -}}
+{{- if not (has $chartMode (list "oidc" "proxy")) -}}
+{{- $errs = append $errs "mcp.workos requires auth.mode=oidc or proxy" -}}
+{{- end -}}
+{{- if $v.cloud.enabled -}}
+{{- $errs = append $errs "mcp.workos is not supported with cloud.enabled=true" -}}
+{{- end -}}
+{{- range $key := list "authkitDomain" "publicURL" "allowedEmailDomain" -}}
+{{- if or (not (kindIs "string" (get $workos $key))) (empty (get $workos $key)) -}}
+{{- $errs = append $errs (printf "mcp.workos.%s is required and must be a string" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- if $mcpOAuth -}}
 {{- if not $v.mcp.enabled -}}
 {{- $errs = append $errs "mcp.oauth.enabled requires mcp.enabled=true" -}}
@@ -666,6 +687,12 @@ error. Radar checks its own addresses fully at startup.
 {{- end -}}
 {{- $flag := regexReplaceAll "=$" (regexFind "^--?[A-Za-z0-9-]+(=|$)" $arg) "" -}}
 {{- $name := regexReplaceAll "^--?" $flag "" -}}
+{{- if and $mcpOAuth (hasPrefix "mcp-workos" $name) -}}
+{{- $errs = append $errs "extraArgs cannot set WorkOS flags when mcp.oauth.enabled=true" -}}
+{{- end -}}
+{{- if and $workosEnabled (eq $name "mcp-oauth") -}}
+{{- $errs = append $errs "extraArgs cannot set --mcp-oauth when mcp.workos is configured" -}}
+{{- end -}}
 {{- if eq $name "auth-mode" -}}
 {{- $given := "" -}}
 {{- if contains "=" $arg -}}
