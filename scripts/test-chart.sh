@@ -45,6 +45,17 @@ render() {
   }
 }
 
+reject_chart() {
+  local label="$1" pattern="$2"
+  shift 2
+  echo "  Case: $label"
+  if OUT=$("$@" 2>&1); then
+    fail "$1 $2 accepted invalid OAuth values"
+  else
+    assert_contains "$pattern" "$1 $2 rejected invalid OAuth values"
+  fi
+}
+
 echo "Running chart template tests against $CHART_DIR"
 echo
 
@@ -159,12 +170,15 @@ assert_contains 'key: token'                                          "secret ke
 assert_not_contains '--prometheus-header=Authorization='               "secret value not rendered as a literal header"
 echo
 
-render "OIDC prefixes ending in colon stay string args" \
-  --set auth.mode=oidc \
-  --set auth.oidc.issuerURL=https://issuer.example \
-  --set auth.oidc.clientID=radar \
-  --set auth.oidc.redirectURL=https://radar.example/auth/callback \
-  --set auth.oidc.clientSecret=secret \
+oidc_args=(
+  --set auth.mode=oidc
+  --set auth.oidc.issuerURL=https://issuer.example
+  --set auth.oidc.clientID=radar
+  --set auth.oidc.redirectURL=https://radar.example/auth/callback
+  --set auth.oidc.clientSecret=secret
+)
+
+render "OIDC prefixes ending in colon stay string args" "${oidc_args[@]}" \
   --set auth.oidc.usernamePrefix=oidc-user: \
   --set auth.oidc.groupsPrefix=oidc-groups:
 if yq 'select(.kind == "Deployment") | .spec.template.spec.containers[0].args[] | select(type != "!!str")' <<< "$OUT" | grep . > /dev/null; then
@@ -174,6 +188,32 @@ else
 fi
 assert_contains '"--auth-oidc-username-prefix=oidc-user:"' "username prefix arg rendered quoted"
 assert_contains '"--auth-oidc-groups-prefix=oidc-groups:"' "groups prefix arg rendered quoted"
+echo
+
+workos_args=(
+  --set mcp.workos.authkitDomain=https://example.authkit.app
+  --set mcp.workos.publicURL=https://radar.example
+  --set mcp.workos.allowedEmailDomain=example.org
+)
+
+reject_workos_values() {
+  local label="$1" pattern="$2"
+  shift 2
+  reject_chart "$label (schema)" 'schema' helm lint "$CHART_DIR" "${workos_args[@]}" "$@"
+  reject_chart "$label (template)" "$pattern" \
+    helm template radar "$CHART_DIR" --skip-schema-validation "${workos_args[@]}" "$@"
+}
+
+reject_workos_values "WorkOS with built-in OAuth" 'mcp.oauth.enabled and mcp.workos cannot be used together' \
+  "${oidc_args[@]}" --set mcp.oauth.enabled=true
+reject_workos_values "WorkOS without browser authentication" 'mcp.workos requires auth.mode=oidc or proxy' \
+  --set auth.mode=none
+reject_workos_values "WorkOS without MCP" 'mcp.workos requires mcp.enabled=true' \
+  --set auth.mode=proxy --set mcp.enabled=false
+reject_workos_values "WorkOS with Radar Cloud" 'mcp.workos is not supported with cloud.enabled=true' \
+  --set auth.mode=proxy --set cloud.enabled=true --set cloud.url=wss://x --set cloud.token=t --set cloud.clusterName=c
+reject_workos_values "WorkOS without a public URL" 'mcp.workos.publicURL is required' \
+  --set auth.mode=proxy --set-string mcp.workos.publicURL=
 echo
 
 render "rbac.selfUpgrade=true — full feature wiring" --set rbac.selfUpgrade=true

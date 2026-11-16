@@ -4,6 +4,52 @@
   "description": "Configuration schema for the Radar Helm chart.",
   "type": "object",
   "additionalProperties": true,
+  "if": {
+    "required": ["mcp"],
+    "properties": {
+      "mcp": {
+        "required": ["workos"],
+        "properties": {
+          "workos": {
+            "not": {
+              "properties": {
+                "authkitDomain": { "const": "" },
+                "publicURL": { "const": "" },
+                "allowedEmailDomain": { "const": "" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "then": {
+    "required": ["auth"],
+    "properties": {
+      "auth": {
+        "required": ["mode"],
+        "properties": { "mode": { "enum": ["oidc", "proxy"] } }
+      },
+      "cloud": {
+        "properties": { "enabled": { "const": false } }
+      },
+      "mcp": {
+        "required": ["enabled"],
+        "properties": {
+          "enabled": { "const": true },
+          "oauth": { "properties": { "enabled": { "const": false } } },
+          "workos": {
+            "required": ["authkitDomain", "publicURL", "allowedEmailDomain"],
+            "properties": {
+              "authkitDomain": { "minLength": 1 },
+              "publicURL": { "minLength": 1 },
+              "allowedEmailDomain": { "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  },
   "properties": {
     "audit": {
       "type": ["object", "null"],
@@ -436,6 +482,15 @@
           "additionalProperties": false,
           "properties": {
             "enabled": { "type": "boolean", "description": "Enable MCP OAuth for a single-replica standalone OIDC deployment." }
+          }
+        },
+        "workos": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "authkitDomain": { "type": "string" },
+            "publicURL": { "type": "string" },
+            "allowedEmailDomain": { "type": "string" }
           }
         }
       }

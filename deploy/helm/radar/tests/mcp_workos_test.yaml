@@ -1,0 +1,64 @@
+suite: MCP WorkOS AuthKit authentication
+templates:
+  - deployment.yaml
+tests:
+  - it: omits WorkOS flags by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --mcp-workos-authkit-domain=
+          any: true
+  - it: passes the WorkOS settings with persistent SQLite
+    set:
+      auth.mode: proxy
+      persistence.enabled: true
+      timeline.storage: sqlite
+      mcp.workos:
+        authkitDomain: https://example.authkit.app
+        publicURL: https://radar.example.com
+        allowedEmailDomain: example.com
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --mcp-workos-authkit-domain=https://example.authkit.app
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --mcp-workos-public-url=https://radar.example.com
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --mcp-workos-allowed-email-domain=example.com
+  - it: rejects a rendered WorkOS flag when structured MCP OAuth selects Recreate
+    set:
+      auth.mode: oidc
+      auth.oidc.issuerURL: https://issuer.example.com
+      auth.oidc.clientID: radar
+      auth.oidc.redirectURL: https://radar.example.com/auth/callback
+      auth.oidc.clientSecret: test-secret
+      mcp.oauth.enabled: true
+      extraArgs:
+        - --mcp-oauth=false
+        - '{{ print "-mcp-workos-authkit-domain=" }}'
+    asserts:
+      - failedTemplate:
+          errorMessage: extraArgs cannot set WorkOS flags when mcp.oauth.enabled=true
+  - it: rejects a rendered MCP OAuth flag with structured WorkOS and persistent SQLite
+    set:
+      auth.mode: oidc
+      auth.oidc.issuerURL: https://issuer.example.com
+      auth.oidc.clientID: radar
+      auth.oidc.redirectURL: https://radar.example.com/auth/callback
+      auth.oidc.clientSecret: test-secret
+      persistence.enabled: true
+      timeline.storage: sqlite
+      mcp.workos:
+        authkitDomain: https://example.authkit.app
+        publicURL: https://radar.example.com
+        allowedEmailDomain: example.com
+      extraArgs:
+        - '{{ print "-mcp-oauth" }}'
+    asserts:
+      - failedTemplate:
+          errorMessage: extraArgs cannot set --mcp-oauth when mcp.workos is configured

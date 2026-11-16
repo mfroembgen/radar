@@ -9,6 +9,9 @@ import (
 
 func (s *Server) authenticate(next http.Handler) http.Handler {
 	standard := auth.Authenticate(s.authConfig)(next)
+	if s.mcpWorkOS != nil {
+		return s.authenticateMCPWorkOS(next, standard)
+	}
 	if s.mcpOAuth == nil {
 		return standard
 	}

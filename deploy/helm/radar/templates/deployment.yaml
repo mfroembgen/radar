@@ -1,4 +1,20 @@
 {{- $mcpOAuth := dig "oauth" "enabled" false (.Values.mcp | default dict) }}
+{{- $workos := .Values.mcp.workos | default dict }}
+{{- $workosEnabled := or $workos.authkitDomain $workos.publicURL $workos.allowedEmailDomain }}
+{{- if $workosEnabled }}
+{{- if $mcpOAuth }}
+{{- fail "mcp.oauth.enabled and mcp.workos cannot be used together" }}
+{{- end }}
+{{- if not (and (kindIs "bool" .Values.mcp.enabled) .Values.mcp.enabled) }}
+{{- fail "mcp.workos requires mcp.enabled=true" }}
+{{- end }}
+{{- if not (has .Values.auth.mode (list "oidc" "proxy")) }}
+{{- fail "mcp.workos requires auth.mode=oidc or proxy" }}
+{{- end }}
+{{- if .Values.cloud.enabled }}
+{{- fail "mcp.workos is not supported with cloud.enabled=true" }}
+{{- end }}
+{{- end }}
 {{- if $mcpOAuth }}
 {{- if not .Values.mcp.enabled }}
 {{- fail "mcp.oauth.enabled requires mcp.enabled=true" }}
@@ -239,6 +255,11 @@ spec:
             {{- if $mcpOAuth }}
             - --mcp-oauth
             {{- end }}
+            {{- if $workosEnabled }}
+            - --mcp-workos-authkit-domain={{ required "mcp.workos.authkitDomain is required" $workos.authkitDomain }}
+            - --mcp-workos-public-url={{ required "mcp.workos.publicURL is required" $workos.publicURL }}
+            - --mcp-workos-allowed-email-domain={{ required "mcp.workos.allowedEmailDomain is required" $workos.allowedEmailDomain }}
+            {{- end }}
             {{- if .Values.debug.image }}
             - --debug-image={{ .Values.debug.image }}
             {{- end }}
@@ -350,7 +371,14 @@ spec:
             {{- end }}
             {{- /* extraArgs come last: a repeated scalar flag wins, a repeatable one is appended */}}
             {{- range .Values.extraArgs }}
-            - {{ tpl . $ | quote }}
+            {{- $arg := tpl . $ }}
+            {{- if and $mcpOAuth (regexMatch "^--?mcp-workos" $arg) }}
+            {{- fail "extraArgs cannot set WorkOS flags when mcp.oauth.enabled=true" }}
+            {{- end }}
+            {{- if and $workosEnabled (regexMatch "^--?mcp-oauth(=|$)" $arg) }}
+            {{- fail "extraArgs cannot set --mcp-oauth when mcp.workos is configured" }}
+            {{- end }}
+            - {{ $arg | quote }}
             {{- end }}
           ports:
             - name: http
