@@ -125,6 +125,7 @@ type Server struct {
 	permCache               *auth.PermissionCache
 	oidcHandler             *auth.OIDCHandler
 	mcpOAuth                *auth.MCPOAuthServer
+	mcpWorkOS               *auth.WorkOSAuth
 	saveFileFunc            func(defaultFilename string, data []byte) (string, error)
 	saveFileStreamFunc      func(defaultFilename string, r io.Reader) (string, error)
 	// newExecutor builds the exec client for pod file transfers. Nil in
@@ -396,6 +397,7 @@ func New(cfg Config) *Server {
 		}
 
 	}
+	s.setupMCPWorkOS(cfg)
 
 	if cfg.MCPOAuthEnabled {
 		if s.authConfig.Mode != "oidc" || cloudMode() || cfg.CloudConnect.CloudTunnelConfigured || (s.mcpHandler == nil && s.mcpReadOnlyHandler == nil) {
@@ -446,6 +448,7 @@ func (s *Server) setupRoutes() {
 		if s.mcpOAuth != nil {
 			s.mountMCPOAuthMetadata(s.router, s.basePath)
 		}
+		s.mountMCPWorkOSMetadata(s.router)
 		appRouter := chi.NewRouter()
 		s.setupAppRoutes(appRouter)
 		s.router.Get("/", func(w http.ResponseWriter, r *http.Request) {
@@ -534,6 +537,9 @@ func (s *Server) setupAppRoutes(r chi.Router) {
 	// Auth middleware (when auth is enabled)
 	if s.authConfig.Enabled() {
 		r.Use(s.authenticate)
+	}
+	if s.basePath == "" {
+		s.mountMCPWorkOSMetadata(r)
 	}
 
 	// Auth routes

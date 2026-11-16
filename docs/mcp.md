@@ -541,6 +541,31 @@ Ensure your ingress routes the advertised `/.well-known/*` paths and `/auth/*` p
 
 Enabling this option on an existing release switches the Deployment from `RollingUpdate` to `Recreate`. Helm 4's default server-side apply rejects that change; run that one upgrade with `--server-side=false`, or recreate the Deployment.
 
+## Remote clients with WorkOS AuthKit
+
+A shared in-cluster Radar can authenticate remote MCP clients with
+[WorkOS AuthKit](https://workos.com/docs/authkit/mcp). AuthKit handles client
+registration, sign-in, consent and token refresh. Radar only verifies its
+access tokens, so pod restarts and extra replicas keep clients signed in.
+Choose one MCP OAuth mode per deployment. Leave `--mcp-oauth` and
+`mcp.oauth.enabled` off when using WorkOS.
+
+```
+radar --auth-mode=oidc ... \
+  --mcp-workos-authkit-domain=https://example.authkit.app \
+  --mcp-workos-public-url=https://radar.example.com \
+  --mcp-workos-allowed-email-domain=example.com
+```
+
+In Helm, set `mcp.workos.authkitDomain`, `mcp.workos.publicURL` and
+`mcp.workos.allowedEmailDomain`. Register each endpoint under the public URL,
+such as `https://radar.example.com/mcp` and
+`https://radar.example.com/mcp-readonly`, as a WorkOS resource indicator.
+Radar accepts a token only for its own endpoint, from a user whose verified
+email is in the allowed domain. It acts as `<auth.oidc.usernamePrefix><email>`
+in group `<auth.oidc.groupsPrefix><domain>`. The browser UI keeps its own
+authentication.
+
 ## Catalog Introspection
 
 MCP registries and inspectors can start Radar without a Kubernetes cluster when they only need the tool and resource catalog:
