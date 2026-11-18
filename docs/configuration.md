@@ -47,6 +47,7 @@ installed version. Several flags also take a persistent default from `~/.radar/c
 | `--no-mcp` | `false` | Disable all MCP endpoints |
 | `--mcp-read-only` | `false` | Expose only read-only MCP tools; disable `/mcp` (env: `RADAR_MCP_READ_ONLY`) |
 | `--mcp-oauth` | `false` | Let remote MCP clients sign in through Radar's OIDC login with OAuth (Helm: `mcp.oauth.enabled`). Requires standalone `--auth-mode=oidc` (not Radar Cloud), MCP enabled and a single replica ([authentication](authentication.md), [MCP](mcp.md)) |
+| `--mcp-no-instructions` | `false` | Send no server instructions on `/mcp`, `/mcp-readonly` and stdio, for a client that connects several Radar instances |
 | `--mcp-catalog-stdio` | `false` | Start only the MCP catalog over stdio for registry introspection |
 | `--version` | | Show version and exit |
 
