@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, fork-sync/v1.24.1]
   pull_request:
     branches: [main]
 
